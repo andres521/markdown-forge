@@ -9,19 +9,30 @@ import {
   Trash2,
   Eye,
   Code,
+  ChevronDown,
+  FileType,
 } from "lucide-react";
 import { marked } from "marked";
 import { convertMarkdownToDocx } from "@/lib/md-to-docx";
+import { convertMarkdownToPdf } from "@/lib/md-to-pdf";
 import { saveAs } from "file-saver";
 
 const SAMPLE_MD = `# Bienvenido a MarkDown Forge
 
-Este es un ejemplo de documento Markdown para probar la conversión a Word.
+Este es un ejemplo de documento Markdown para probar la conversión.
 
 ## Formato de texto
 
 Puedes usar **negrillas**, *cursivas*, y ***ambas combinadas***.
 También puedes usar ~~texto tachado~~ y \`código en línea\`.
+
+## Enlaces
+
+Visita [Google](https://www.google.com) o consulta la [documentación de Markdown](https://www.markdownguide.org).
+
+## Imágenes
+
+![Logo de Markdown](https://upload.wikimedia.org/wikipedia/commons/thumb/4/48/Markdown-mark.svg/208px-Markdown-mark.svg.png)
 
 ## Listas no numeradas
 
@@ -52,6 +63,7 @@ function saludo(nombre) {
 \`\`\`
 
 > Este es un bloque de cita que también se convierte correctamente.
+> Puede contener **negrillas** y [enlaces](https://example.com).
 
 ---
 
@@ -64,6 +76,8 @@ export default function MarkdownForge() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [isConverting, setIsConverting] = useState(false);
   const [activeTab, setActiveTab] = useState<"preview" | "source">("preview");
+  const [showDropdown, setShowDropdown] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [htmlPreview, setHtmlPreview] = useState("");
 
@@ -74,6 +88,16 @@ export default function MarkdownForge() {
     };
     renderMarkdown();
   }, [markdown]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setShowDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const handleFile = useCallback((file: File) => {
     if (!file.name.endsWith(".md") && !file.name.endsWith(".markdown") && !file.name.endsWith(".txt")) {
@@ -117,9 +141,10 @@ export default function MarkdownForge() {
     [handleFile]
   );
 
-  const handleConvert = async () => {
+  const handleConvertDocx = async () => {
     if (!markdown.trim()) return;
     setIsConverting(true);
+    setShowDropdown(false);
     try {
       const blob = await convertMarkdownToDocx(markdown);
       const outputName = fileName
@@ -127,8 +152,22 @@ export default function MarkdownForge() {
         : "documento.docx";
       saveAs(blob, outputName);
     } catch (err) {
-      console.error("Error al convertir:", err);
+      console.error("Error al convertir a DOCX:", err);
       alert("Error al convertir el documento. Revisa la consola para más detalles.");
+    } finally {
+      setIsConverting(false);
+    }
+  };
+
+  const handleConvertPdf = async () => {
+    if (!markdown.trim()) return;
+    setIsConverting(true);
+    setShowDropdown(false);
+    try {
+      await convertMarkdownToPdf(markdown);
+    } catch (err) {
+      console.error("Error al convertir a PDF:", err);
+      alert("Error al convertir a PDF. Revisa la consola para más detalles.");
     } finally {
       setIsConverting(false);
     }
@@ -158,7 +197,7 @@ export default function MarkdownForge() {
                 <h1 className="text-xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
                   MarkDown Forge
                 </h1>
-                <p className="text-xs text-slate-400 -mt-0.5">MD → DOCX</p>
+                <p className="text-xs text-slate-400 -mt-0.5">MD → DOCX / PDF</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -168,14 +207,42 @@ export default function MarkdownForge() {
               >
                 Cargar ejemplo
               </button>
-              <button
-                onClick={handleConvert}
-                disabled={!markdown.trim() || isConverting}
-                className="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-600 text-white px-5 py-2 rounded-xl font-medium text-sm shadow-lg shadow-indigo-200 hover:shadow-xl hover:shadow-indigo-300 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <FileDown className="w-4 h-4" />
-                {isConverting ? "Convirtiendo..." : "Descargar DOCX"}
-              </button>
+              <div className="relative" ref={dropdownRef}>
+                <button
+                  onClick={() => setShowDropdown(!showDropdown)}
+                  disabled={!markdown.trim() || isConverting}
+                  className="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-600 text-white px-5 py-2 rounded-xl font-medium text-sm shadow-lg shadow-indigo-200 hover:shadow-xl hover:shadow-indigo-300 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none hover:scale-[1.02] active:scale-[0.98]"
+                >
+                  <FileDown className="w-4 h-4" />
+                  {isConverting ? "Convirtiendo..." : "Descargar"}
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDropdown ? "rotate-180" : ""}`} />
+                </button>
+                {showDropdown && (
+                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <button
+                      onClick={handleConvertDocx}
+                      className="flex items-center gap-3 w-full px-4 py-3 text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
+                    >
+                      <FileType className="w-4 h-4 text-blue-500" />
+                      <div className="text-left">
+                        <p className="font-medium">Word (.docx)</p>
+                        <p className="text-xs text-slate-400">Microsoft Word</p>
+                      </div>
+                    </button>
+                    <div className="border-t border-slate-100" />
+                    <button
+                      onClick={handleConvertPdf}
+                      className="flex items-center gap-3 w-full px-4 py-3 text-sm text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors"
+                    >
+                      <FileDown className="w-4 h-4 text-red-500" />
+                      <div className="text-left">
+                        <p className="font-medium">PDF (.pdf)</p>
+                        <p className="text-xs text-slate-400">Documento portátil</p>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -334,12 +401,14 @@ export default function MarkdownForge() {
         </div>
 
         {/* Features */}
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
           {[
             { label: "Títulos H1-H6", icon: "📝" },
             { label: "Negrillas & Cursivas", icon: "✨" },
             { label: "Listas & Tablas", icon: "📋" },
+            { label: "Enlaces & Imágenes", icon: "🔗" },
             { label: "Código & Citas", icon: "💻" },
+            { label: "Exportar DOCX & PDF", icon: "📄" },
           ].map((feature) => (
             <div
               key={feature.label}
@@ -358,7 +427,7 @@ export default function MarkdownForge() {
       <footer className="border-t border-slate-200 bg-white/60 mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <p className="text-center text-xs text-slate-400">
-            MarkDown Forge — Convierte Markdown a Word directamente en tu navegador. Sin servidores, sin límites.
+            MarkDown Forge — Convierte Markdown a Word y PDF directamente en tu navegador. Sin servidores, sin límites.
           </p>
         </div>
       </footer>
